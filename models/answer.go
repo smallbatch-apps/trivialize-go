@@ -1,12 +1,13 @@
 package models
 
-import "github.com/google/uuid"
+import (
+	"github.com/google/uuid"
+)
 
 type Answer struct {
 	CustomModel
-	Text       string
-	Points     int
-	Sort       int
+	Text       string    `json:"text"`
+	Points     float64   `json:"points"`
+	Sort       int       `json:"sort"`
 	QuestionID uuid.UUID `json:"question_id"`
-	Question   Question
 }

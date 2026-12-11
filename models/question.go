@@ -1,22 +1,25 @@
 package models
 
-import "github.com/google/uuid"
+import (
+	"github.com/google/uuid"
+)
 
 type QuestionType int
 
 const (
-	Simple QuestionType = iota + 1
-	MultipleChoice
-	TrueFalse
-	MultipleCorrect
+	QuestionTypeSimple QuestionType = iota + 1
+	QuestionTypeMultipleChoice
+	QuestionTypeMultipleCorrect
+	QuestionTypeTrueFalse
 )
 
 type Question struct {
 	CustomModel
-	Text      string
-	Type      QuestionType
-	CompanyID uuid.UUID `json:"company_id"`
-	Company   Company
-	Documents []Document
-	Tags      []Tag `gorm:"many2many:question_tags;"`
+	Text      string          `json:"text"`
+	Type      QuestionType    `json:"type"`
+	CompanyID uuid.UUID       `json:"company_id"`
+	Documents []Document      `json:"documents,omitempty"`
+	Tags      []Tag           `json:"tags,omitempty"`
+	Answers   []Answer        `json:"answers,omitempty"`
+	Rounds    []QuestionRound `json:"rounds,omitempty"`
 }

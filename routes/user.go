@@ -1,18 +1,19 @@
 package routes
 
 import (
-	"errors"
+	"encoding/json"
+	"net/http"
 
-	"github.com/gofiber/fiber/v2"
 	"github.com/google/uuid"
-	"github.com/smallbatch-apps/trivialize-go/database"
+	"github.com/smallbatch-apps/trivialize-go/middleware"
 	"github.com/smallbatch-apps/trivialize-go/models"
+	"github.com/smallbatch-apps/trivialize-go/services"
 )
 
 type User struct {
-	// this is not the user model, see this as the serialiser
 	ID       uuid.UUID `json:"id" `
 	Name     string    `json:"name"`
+	Image    string    `json:"image"`
 	Email    string    `json:"email"`
 	Password string    `json:"password"`
 }
@@ -21,59 +22,84 @@ func CreateResponseUser(user models.User) User {
 	return User{
 		ID:    user.ID,
 		Name:  user.Name,
+		Image: user.Image,
 		Email: user.Email,
 	}
 }
 
-func CreateUser(c *fiber.Ctx) error {
+func CreateUser(w http.ResponseWriter, r *http.Request) {
 	var user models.User
-	if err := c.BodyParser(&user); err != nil {
-		return c.Status(400).JSON(err.Error())
+	if err := json.NewDecoder(r.Body).Decode(&user); err != nil {
+		w.WriteHeader(http.StatusBadRequest)
+		json.NewEncoder(w).Encode(map[string]string{"error": err.Error()})
+		return
 	}
 
-	database.Database.Db.Create(&user)
+	userService := services.NewUserService()
+	if err := userService.CreateUser(r.Context(), &user); err != nil {
+		w.WriteHeader(http.StatusInternalServerError)
+		json.NewEncoder(w).Encode(map[string]string{"error": err.Error()})
+		return
+	}
 
 	responseUser := CreateResponseUser(user)
-	return c.Status(201).JSON(responseUser)
+	w.WriteHeader(http.StatusCreated)
+	json.NewEncoder(w).Encode(responseUser)
 }
 
-func GetUsers(c *fiber.Ctx) error {
-	users := []models.User{}
-	database.Database.Db.Find(&users)
+func GetUsers(w http.ResponseWriter, r *http.Request) {
+	email := r.URL.Query().Get("email")
+	if len(email) == 0 {
+		w.WriteHeader(http.StatusBadRequest)
+		return
+	}
+
+	companyID, ok := middleware.GetCompanyID(r)
+	if !ok {
+		w.WriteHeader(http.StatusUnauthorized)
+		return
+	}
+
+	userService := services.NewUserService()
+	users, err := userService.FindUsersByEmailForCompany(r.Context(), email, companyID)
+	if err != nil {
+		w.WriteHeader(http.StatusInternalServerError)
+		json.NewEncoder(w).Encode(map[string]string{"error": err.Error()})
+		return
+	}
 
 	responseUsers := []User{}
-
 	for _, user := range users {
-		responseUser := CreateResponseUser(user)
-		responseUsers = append(responseUsers, responseUser)
+		responseUsers = append(responseUsers, CreateResponseUser(user))
 	}
 
-	return c.Status(200).JSON(responseUsers)
+	w.WriteHeader(http.StatusOK)
+	json.NewEncoder(w).Encode(responseUsers)
 }
 
-func findUser(id string, user *models.User) error {
-	if len(id) == 0 {
-		return errors.New("id is required")
-	}
-	database.Database.Db.Find(&user, "id = ?", id)
-
-	return nil
-}
-
-func GetUser(c *fiber.Ctx) error {
-	id := c.Params("id")
-	var user models.User
-
-	if len(id) == 0 {
-		return c.Status(400).JSON("id is required")
+func GetUser(w http.ResponseWriter, r *http.Request) {
+	id, err := uuid.Parse(r.PathValue("id"))
+	if err != nil {
+		w.WriteHeader(http.StatusBadRequest)
+		json.NewEncoder(w).Encode(map[string]string{"error": "Invalid ID"})
+		return
 	}
 
-	if err := findUser(id, &user); err != nil {
-		return c.Status(404).JSON(err.Error())
+	companyID, ok := middleware.GetCompanyID(r)
+	if !ok {
+		w.WriteHeader(http.StatusUnauthorized)
+		return
 	}
 
-	database.Database.Db.First(&user, id)
+	userService := services.NewUserService()
+	user, err := userService.GetUserForCompany(r.Context(), id, companyID)
+	if err != nil {
+		w.WriteHeader(http.StatusNotFound)
+		json.NewEncoder(w).Encode(map[string]string{"error": "User not found"})
+		return
+	}
 
 	responseUser := CreateResponseUser(user)
-	return c.Status(200).JSON(responseUser)
+	w.WriteHeader(http.StatusOK)
+	json.NewEncoder(w).Encode(responseUser)
 }

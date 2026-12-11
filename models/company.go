@@ -2,8 +2,8 @@ package models
 
 type Company struct {
 	CustomModel
-	Name      string
-	Users     []User
-	Series    []Series
-	Questions []Question
+	Name      string     `json:"name"`
+	Users     []User     `json:"-"`
+	Series    []Series   `json:"-"`
+	Questions []Question `json:"-"`
 }

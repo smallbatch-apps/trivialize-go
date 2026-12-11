@@ -1,34 +1,32 @@
 package database
 
 import (
+	"context"
 	"log"
 	"os"
 
-	"gorm.io/driver/sqlite"
-	"gorm.io/gorm"
-	"gorm.io/gorm/logger"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 type DbInstance struct {
-	Db *gorm.DB
+	Pool *pgxpool.Pool
 }
 
 var Database DbInstance
 
 func Connect() {
+	dsn := os.Getenv("DATABASE_DSN")
+	if dsn == "" {
+		log.Fatal("DATABASE_DSN environment variable is not set")
+	}
 
-	db, err := gorm.Open(sqlite.Open("api.db"), &gorm.Config{})
-
+	pool, err := pgxpool.New(context.Background(), dsn)
 	if err != nil {
-		log.Fatal("Failed to connect to database! \n", err.Error())
+		log.Fatal("Failed to create pgx pool! \n", err.Error())
 		os.Exit(2)
 	}
 
 	log.Println("Connected to the database successfully")
-	db.Logger = logger.Default.LogMode(logger.Info)
-	log.Println("Running migrations")
-	// TODO: Add migrations
-	// db.AutoMigrate(&models.Answer{}, &models.Company{}, &models.Document{}, &models.Event{}, &models.Question{}, &models.Series{}, &models.Tag{}, &models.User{})
 
-	Database = DbInstance{Db: db}
+	Database = DbInstance{Pool: pool}
 }
